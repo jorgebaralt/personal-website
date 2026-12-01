@@ -91,3 +91,91 @@
 		color: var(--color-ink);
 	}
 }
+
+/* Project story modal. Enter/exit animate with @starting-style + allow-discrete;
+   browsers without support just open and close instantly. */
+.story-dialog {
+	margin: auto;
+	width: min(800px, calc(100% - 32px));
+	max-width: none;
+	max-height: min(calc(100dvh - 48px), 1100px);
+	padding: 0;
+	border: 0;
+	border-radius: 24px;
+	background: var(--color-paper);
+	color: var(--color-ink);
+	box-shadow: 0 40px 120px -40px rgb(22 22 26 / 0.45);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	opacity: 1;
+	transform: none;
+	transition:
+		opacity 200ms ease,
+		transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		overlay 280ms allow-discrete,
+		display 280ms allow-discrete;
+}
+
+.story-dialog:not([open]) {
+	opacity: 0;
+	transform: translateY(16px) scale(0.985);
+}
+
+@starting-style {
+	.story-dialog[open] {
+		opacity: 0;
+		transform: translateY(16px) scale(0.985);
+	}
+}
+
+.story-dialog::backdrop {
+	background: rgb(22 22 26 / 0.42);
+	backdrop-filter: blur(3px);
+	opacity: 1;
+	transition:
+		opacity 200ms ease,
+		overlay 280ms allow-discrete,
+		display 280ms allow-discrete;
+}
+
+.story-dialog:not([open])::backdrop {
+	opacity: 0;
+}
+
+@starting-style {
+	.story-dialog[open]::backdrop {
+		opacity: 0;
+	}
+}
+
+/* Phones: a bottom sheet instead of a centered card. */
+@media (max-width: 640px) {
+	.story-dialog {
+		width: 100%;
+		max-height: calc(100dvh - 16px);
+		margin: auto 0 0;
+		border-radius: 20px 20px 0 0;
+	}
+
+	.story-dialog:not([open]) {
+		transform: translateY(48px);
+	}
+
+	@starting-style {
+		.story-dialog[open] {
+			transform: translateY(48px);
+		}
+	}
+}
+
+/* Stop the page behind the modal from scrolling. */
+html:has(.story-dialog[open]) {
+	overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.story-dialog,
+	.story-dialog::backdrop {
+		transition: none;
+	}
+}

@@ -1,14 +1,31 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Mono, Page, SiteFooter, SiteHeader } from "#/components/layout";
-import { now, site, work } from "#/content";
+import { StoryDialog } from "#/components/story-dialog";
+import { now, type Project, projects, site, work } from "#/content";
+
+type HomeSearch = { story?: string };
 
 export const Route = createFileRoute("/")({
+	// `?story=<slug>` opens that project's story, so stories can be linked to
+	// and the back button closes them. Unknown slugs are dropped.
+	validateSearch: (search: Record<string, unknown>): HomeSearch =>
+		typeof search.story === "string" && projects.some((p) => p.slug === search.story)
+			? { story: search.story }
+			: {},
 	head: () => ({ links: [{ rel: "canonical", href: `${site.url}/` }] }),
 	component: Home,
 });
 
 function Home() {
+	const { story } = Route.useSearch();
+	const navigate = Route.useNavigate();
+
+	// The page is prerendered without a story; open the modal only after hydration.
+	const [hydrated, setHydrated] = useState(false);
+	useEffect(() => setHydrated(true), []);
+	const active = hydrated ? projects.find((p) => p.slug === story) : undefined;
+
 	return (
 		<Page>
 			<SiteHeader home />
@@ -20,6 +37,12 @@ function Home() {
 				<Contact />
 			</main>
 			<SiteFooter />
+			<StoryDialog
+				project={active}
+				onClose={() => {
+					if (story) navigate({ search: {}, replace: true, resetScroll: false });
+				}}
+			/>
 		</Page>
 	);
 }
@@ -99,176 +122,132 @@ function Projects() {
 			</div>
 
 			<div className="flex flex-col gap-14">
-				<article>
-					<a
-						href="https://www.supaquote.com/"
-						className="link-card block"
-						aria-label="Visit supaquote.com"
-					>
-						<div className="overflow-hidden rounded-[20px] bg-panel-sand px-[clamp(20px,4.5vw,40px)] pt-[clamp(20px,4.5vw,40px)]">
-							<img
-								src="/images/supaquote-dashboard.webp"
-								alt="Supaquote dashboard showing today’s calls, captured leads and an AI call summary"
-								width={2364}
-								height={1242}
-								className="block h-auto w-full rounded-t-xl shadow-[0_24px_60px_-24px_rgba(60,40,20,0.35)]"
-							/>
-						</div>
-					</a>
-					<ProjectDetails
-						title="Supaquote"
-						href="https://www.supaquote.com/"
-						meta={["Co-founder · 2023–now", "React · React Native", "Convex · Mastra · Vapi"]}
-						actions={
-							<>
-								<ActionLink href="https://www.supaquote.com/">Visit supaquote.com ↗</ActionLink>
-								<Link
-									to="/projects/supaquote"
-									className="link-quiet inline-flex min-h-11 items-center"
-								>
-									Read the story →
-								</Link>
-							</>
-						}
-					>
-						An AI voice receptionist for owner-operated service businesses. When the owner can’t
-						pick up, it answers, qualifies the lead and sends a summary. I built the AI-guided
-						onboarding, the voice-agent setup and the architecture behind it.
-					</ProjectDetails>
-				</article>
-
-				<article>
-					<a
-						href="https://pulse.jorgebaralt.com/"
-						className="link-card block"
-						aria-label="Visit Pulse"
-					>
-						<div className="flex h-[460px] justify-center overflow-hidden rounded-[20px] bg-panel-mint px-7 pt-12">
-							<img
-								src="/images/pulse-home.webp"
-								alt="Pulse iPhone app home screen with fitness rings, readiness score and sleep"
-								width={662}
-								height={1380}
-								className="block h-auto w-[300px] self-start drop-shadow-[0_30px_40px_rgba(15,60,55,0.22)]"
-							/>
-						</div>
-					</a>
-					<ProjectDetails
-						title="Pulse"
-						href="https://pulse.jorgebaralt.com/"
-						meta={["Solo · Private beta", "iOS · watchOS", "Apple Health · AI"]}
-						actions={
-							<ActionLink href="https://pulse.jorgebaralt.com/">
-								Visit pulse.jorgebaralt.com ↗
-							</ActionLink>
-						}
-					>
-						An iPhone and Apple Watch app that turns your health data into three morning scores:
-						readiness, calories and sleep. You can log a meal by just describing it, and it merges
-						Apple Health and Fitbit into one view.
-					</ProjectDetails>
-				</article>
-
-				<article>
-					<div className="flex justify-center rounded-[20px] bg-panel-stone px-7 py-10">
-						<div className="grid w-full max-w-[420px] grid-cols-3 gap-2.5">
-							{servifyTiles.map((tile) => (
-								<div
-									key={tile.label}
-									className="flex flex-col gap-6 rounded-2xl bg-white px-4 py-[18px]"
-								>
-									<svg
-										width="22"
-										height="22"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="1.8"
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										aria-hidden="true"
-									>
-										{tile.icon}
-									</svg>
-									<div className="font-medium text-sm">{tile.label}</div>
-								</div>
-							))}
-						</div>
-					</div>
-					<ProjectDetails
-						title="Servify"
-						meta={["Co-creator · 2018", "React Native · Node.js", "Firebase"]}
-					>
-						My first launch: a marketplace connecting people with local providers for home services,
-						food and car care. I owned the mobile app and took it from design to release on iOS and
-						Android.
-					</ProjectDetails>
-				</article>
+				{projects.map((project) => (
+					<article key={project.slug}>
+						<ProjectVisual project={project} />
+						<ProjectDetails project={project} />
+					</article>
+				))}
 			</div>
 		</section>
 	);
 }
 
-const servifyTiles = [
-	{
-		label: "Home",
-		icon: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
-	},
-	{ label: "Food", icon: <path d="M7 2v8a2 2 0 0 0 4 0V2M9 10v12M17 2c-1.7 1.3-3 3.7-3 7h3v13" /> },
-	{
-		label: "Auto",
-		icon: (
-			<>
-				<path d="M5 17h14M3 13l2-6h14l2 6v4H3z" />
-				<circle cx="7" cy="17" r="2" />
-				<circle cx="17" cy="17" r="2" />
-			</>
-		),
-	},
-];
+/** The artwork above each card. Wrapped in a link when the project has a site. */
+function ProjectVisual({ project }: { project: Project }) {
+	const art = visuals[project.slug];
+	if (!project.href) return art;
+	return (
+		<a href={project.href} className="link-card block" aria-label={`Visit ${project.hrefLabel}`}>
+			{art}
+		</a>
+	);
+}
 
-function ProjectDetails({
-	title,
-	href,
-	meta,
-	actions,
-	children,
-}: {
-	title: string;
-	href?: string;
-	meta: string[];
-	actions?: ReactNode;
-	children: ReactNode;
-}) {
+const visuals: Record<string, ReactNode> = {
+	supaquote: (
+		<div className="overflow-hidden rounded-[20px] bg-panel-sand px-[clamp(20px,4.5vw,40px)] pt-[clamp(20px,4.5vw,40px)]">
+			<img
+				src="/images/supaquote-dashboard.webp"
+				alt="Supaquote dashboard showing today’s calls, captured leads and an AI call summary"
+				width={2364}
+				height={1242}
+				className="block h-auto w-full rounded-t-xl shadow-[0_24px_60px_-24px_rgba(60,40,20,0.35)]"
+			/>
+		</div>
+	),
+	pulse: (
+		<div className="flex h-[460px] justify-center overflow-hidden rounded-[20px] bg-panel-mint px-7 pt-12">
+			<img
+				src="/images/pulse-home.webp"
+				alt="Pulse iPhone app home screen with fitness rings, readiness score and sleep"
+				width={662}
+				height={1380}
+				className="block h-auto w-[300px] self-start drop-shadow-[0_30px_40px_rgba(15,60,55,0.22)]"
+			/>
+		</div>
+	),
+	servify: (
+		<div className="flex justify-center rounded-[20px] bg-panel-stone px-7 py-10">
+			<div className="grid w-full max-w-[420px] grid-cols-3 gap-2.5">
+				{[
+					{
+						label: "Home",
+						icon: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
+					},
+					{
+						label: "Food",
+						icon: <path d="M7 2v8a2 2 0 0 0 4 0V2M9 10v12M17 2c-1.7 1.3-3 3.7-3 7h3v13" />,
+					},
+					{
+						label: "Auto",
+						icon: (
+							<>
+								<path d="M5 17h14M3 13l2-6h14l2 6v4H3z" />
+								<circle cx="7" cy="17" r="2" />
+								<circle cx="17" cy="17" r="2" />
+							</>
+						),
+					},
+				].map((tile) => (
+					<div key={tile.label} className="flex flex-col gap-6 rounded-2xl bg-white px-4 py-[18px]">
+						<svg
+							width="22"
+							height="22"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="1.8"
+							strokeLinecap="round"
+							strokeLinejoin="round"
+							aria-hidden="true"
+						>
+							{tile.icon}
+						</svg>
+						<div className="font-medium text-sm">{tile.label}</div>
+					</div>
+				))}
+			</div>
+		</div>
+	),
+};
+
+function ProjectDetails({ project }: { project: Project }) {
 	return (
 		<div className="mt-[22px] flex flex-wrap gap-x-8 gap-y-2">
 			<div className="min-w-0 flex-[1_1_320px]">
 				<h3 className="m-0 font-semibold text-[22px] tracking-[-0.01em]">
-					{href ? (
-						<a href={href} className="link-card">
-							{title} ↗
+					{project.href ? (
+						<a href={project.href} className="link-card">
+							{project.title} ↗
 						</a>
 					) : (
-						title
+						project.title
 					)}
 				</h3>
-				<p className="m-0 mt-2.5 text-base text-body leading-[1.6]">{children}</p>
-				{actions && <div className="mt-3.5 flex flex-wrap gap-5 text-[15px]">{actions}</div>}
+				<p className="m-0 mt-2.5 text-base text-body leading-[1.6]">{project.summary}</p>
+				<div className="mt-3.5 flex flex-wrap gap-5 text-[15px]">
+					{project.href && (
+						<a href={project.href} className="inline-flex min-h-11 items-center">
+							Visit {project.hrefLabel} ↗
+						</a>
+					)}
+					<Link
+						to="/"
+						search={{ story: project.slug }}
+						resetScroll={false}
+						className="link-quiet inline-flex min-h-11 items-center"
+					>
+						Read the story →
+					</Link>
+				</div>
 			</div>
 			<div className="flex-[0_1_200px] font-mono text-muted text-xs leading-[1.9]">
-				{meta.map((line) => (
+				{project.meta.map((line) => (
 					<div key={line}>{line}</div>
 				))}
 			</div>
 		</div>
-	);
-}
-
-function ActionLink({ href, children }: { href: string; children: ReactNode }) {
-	return (
-		<a href={href} className="inline-flex min-h-11 items-center">
-			{children}
-		</a>
 	);
 }
 

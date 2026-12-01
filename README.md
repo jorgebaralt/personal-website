@@ -16,9 +16,9 @@ pnpm format     # biome format --write
 
 ## Where things live
 
-- `src/content.ts`: bio links, "Right now" list and work history
+- `src/content.ts`: bio links, "Right now", projects and their stories, work history
 - `src/routes/index.tsx`: home page (intro, projects, work, contact)
-- `src/routes/projects/supaquote.tsx`: Supaquote case study
+- `src/components/story-dialog.tsx`: the "Read the story" modal (opened with `/?story=<slug>`)
 - `src/components/`: header, footer, shared layout, 404
 - `src/styles.css`: design tokens (colors, fonts) and base styles
 - `public/images/`: screenshots and portrait
@@ -34,3 +34,9 @@ pnpm build && firebase deploy --only hosting
 ```
 
 `pulse.jorgebaralt.com` is a separate Vercel project and is not part of this repo.
+
+## Adding to a project story
+
+Stories live in `projects` in `src/content.ts`. Put screenshots in `public/images/` and add them to
+`story.images` (`fit: "phone"` for tall phone shots, `"wide"` for desktop/web shots). Add text as
+`story.sections`, each with `paragraphs` and/or a bold-lead `list`.
