@@ -1,0 +1,93 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+
+@theme {
+	--font-sans: "Geist Variable", system-ui, sans-serif;
+	--font-mono: "Geist Mono Variable", ui-monospace, monospace;
+	--font-serif: "Instrument Serif", Georgia, serif;
+
+	--color-paper: #fbfbf9;
+	--color-ink: #16161a;
+	--color-body: #3e4046;
+	--color-muted: #5e6067;
+	--color-line: #e7e7e2;
+	--color-underline: #c9c9c2;
+	--color-accent: #2747e8;
+
+	--color-panel-sand: #f3eee6;
+	--color-panel-mint: #e7f3f1;
+	--color-panel-stone: #f2efe8;
+}
+
+@layer base {
+	html {
+		scroll-behavior: smooth;
+		-webkit-text-size-adjust: 100%;
+	}
+
+	body {
+		margin: 0;
+		background: var(--color-paper);
+		color: var(--color-ink);
+		font-family: var(--font-sans);
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+	}
+
+	/* Default link look from the design: ink text, soft underline, accent on hover. */
+	a {
+		color: var(--color-ink);
+		text-decoration-line: underline;
+		text-decoration-color: var(--color-underline);
+		text-underline-offset: 3px;
+		transition:
+			color 150ms ease,
+			text-decoration-color 150ms ease;
+	}
+
+	a:hover {
+		color: var(--color-accent);
+		text-decoration-color: var(--color-accent);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 3px;
+		border-radius: 4px;
+	}
+
+	::selection {
+		background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+}
+
+@layer components {
+	/* Muted nav / footer links. */
+	.link-quiet {
+		color: var(--color-muted);
+		text-decoration: none;
+	}
+
+	.link-quiet:hover {
+		color: var(--color-ink);
+	}
+
+	/* Block links wrapping cards and project titles. */
+	.link-card {
+		color: var(--color-ink);
+		text-decoration: none;
+	}
+
+	.link-card:hover {
+		color: var(--color-ink);
+	}
+}
