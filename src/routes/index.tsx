@@ -168,46 +168,23 @@ const visuals: Record<string, ReactNode> = {
 		</div>
 	),
 	servify: (
-		<div className="flex justify-center rounded-[20px] bg-panel-stone px-7 py-10">
-			<div className="grid w-full max-w-[420px] grid-cols-3 gap-2.5">
-				{[
-					{
-						label: "Home",
-						icon: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
-					},
-					{
-						label: "Food",
-						icon: <path d="M7 2v8a2 2 0 0 0 4 0V2M9 10v12M17 2c-1.7 1.3-3 3.7-3 7h3v13" />,
-					},
-					{
-						label: "Auto",
-						icon: (
-							<>
-								<path d="M5 17h14M3 13l2-6h14l2 6v4H3z" />
-								<circle cx="7" cy="17" r="2" />
-								<circle cx="17" cy="17" r="2" />
-							</>
-						),
-					},
-				].map((tile) => (
-					<div key={tile.label} className="flex flex-col gap-6 rounded-2xl bg-white px-4 py-[18px]">
-						<svg
-							width="22"
-							height="22"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.8"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							aria-hidden="true"
-						>
-							{tile.icon}
-						</svg>
-						<div className="font-medium text-sm">{tile.label}</div>
-					</div>
-				))}
-			</div>
+		<div className="relative overflow-hidden rounded-[20px] bg-panel-stone px-[clamp(20px,4.5vw,40px)] pt-[clamp(20px,4.5vw,40px)]">
+			<img
+				src="/images/servify-home.webp"
+				alt="Servify home page: search by service or category, set over a house at dusk"
+				width={1800}
+				height={1125}
+				loading="lazy"
+				className="block h-auto w-full rounded-t-xl shadow-[0_24px_60px_-24px_rgba(40,30,20,0.35)] sm:w-[82%]"
+			/>
+			<img
+				src="/images/servify-mobile.webp"
+				alt="Servify on a phone: the search form and top categories"
+				width={780}
+				height={1688}
+				loading="lazy"
+				className="absolute right-[clamp(20px,4.5vw,40px)] bottom-0 hidden h-auto w-[24%] translate-y-[18%] rounded-[20px] border-[5px] border-ink shadow-[0_24px_50px_-20px_rgba(40,30,20,0.45)] sm:block"
+			/>
 		</div>
 	),
 };

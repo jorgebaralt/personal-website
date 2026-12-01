@@ -183,6 +183,8 @@ export const projects: Project[] = [
 	{
 		slug: "servify",
 		title: "Servify",
+		href: "https://servify.jorgebaralt.com/",
+		hrefLabel: "servify.jorgebaralt.com",
 		summary:
 			"My first launch: a marketplace connecting people with local providers for home services, food and car care. I owned the mobile app and took it from design to release on iOS and Android.",
 		meta: ["Co-creator · 2018", "React Native · Node.js", "Firebase"],
@@ -190,13 +192,63 @@ export const projects: Project[] = [
 		story: {
 			tagline: "A marketplace for local home services, food and car care.",
 			facts: ["Co-creator", "2018"],
-			images: [],
+			images: [
+				{
+					src: "/images/servify-home.webp",
+					alt: "Servify home page: search by service or category, set over a house at dusk",
+					width: 1800,
+					height: 1125,
+					fit: "wide",
+				},
+				{
+					src: "/images/servify-mobile.webp",
+					alt: "Servify on a phone: the search form and top categories",
+					width: 780,
+					height: 1688,
+					fit: "phone",
+				},
+				{
+					src: "/images/servify-listings.webp",
+					alt: "Servify listings near Orlando, Florida, with category, price level, rating and reviews",
+					width: 1800,
+					height: 1125,
+					fit: "wide",
+				},
+				{
+					src: "/images/servify-service.webp",
+					alt: "A Servify service page for an auto repair shop with photo gallery, description, contact button and map",
+					width: 1800,
+					height: 1125,
+					fit: "wide",
+				},
+			],
 			sections: [
 				{
 					heading: "The idea",
 					paragraphs: [
 						"Servify was my first launch: a marketplace connecting people with local providers for home services, food and car care.",
 						"I owned the mobile app and took it from design to release on iOS and Android.",
+					],
+				},
+				{
+					heading: "What it does",
+					list: [
+						{
+							title: "Find a service.",
+							text: "Search by name or pick a category, then browse what’s available near you.",
+						},
+						{
+							title: "Compare providers.",
+							text: "Every listing shows its category, price level, rating and number of reviews.",
+						},
+						{
+							title: "Get in touch.",
+							text: "Service pages have a photo gallery, a description, the location on a map and a way to contact the provider.",
+						},
+						{
+							title: "List your own.",
+							text: "Providers can publish their services to reach more customers.",
+						},
 					],
 				},
 				{
