@@ -1,68 +1,41 @@
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+# jorgebaralt.com
 
-## Available Scripts
+Personal site. TanStack Start (React 19, TanStack Router file routes, Vite 8), TypeScript, Tailwind CSS v4, Biome.
 
-In the project directory, you can run:
+Every route is prerendered to static HTML at build time, so the output in `dist/client` can go on any static host.
 
-### `npm start`
+## Develop
 
-Runs the app in the development mode.<br>
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+```sh
+pnpm install
+pnpm dev        # http://localhost:3000
+pnpm check      # biome lint + format check, tsc
+pnpm build      # prerenders to dist/client
+pnpm format     # biome format --write
+```
 
-The page will reload if you make edits.<br>
-You will also see any lint errors in the console.
+## Where things live
 
-### `npm test`
+- `src/content.ts`: bio links, "Right now", projects and their stories, work history
+- `src/routes/index.tsx`: home page (intro, projects, work, contact)
+- `src/components/story-dialog.tsx`: the "Read the story" modal (opened with `/?story=<slug>`)
+- `src/components/`: header, footer, shared layout, 404
+- `src/styles.css`: design tokens (colors, fonts) and base styles
+- `public/images/`: screenshots and portrait
 
-Launches the test runner in the interactive watch mode.<br>
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+To show the Résumé link, add `public/resume.pdf` and set `site.links.resume` to `"/resume.pdf"` in `src/content.ts`.
 
-### `npm run build`
+## Deploy
 
-Builds the app for production to the `build` folder.<br>
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Hosted on Vercel as a static site. `vercel.json` runs `pnpm build` and serves `dist/client`
+(clean URLs, long caching for hashed assets, `404.html` for unknown paths). Pushes to the
+default branch deploy to production; every PR gets a preview URL.
 
-The build is minified and the filenames include the hashes.<br>
-Your app is ready to be deployed!
+`pulse.jorgebaralt.com` and `servify.jorgebaralt.com` are separate Vercel projects and are not part
+of this repo.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+## Adding to a project story
 
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
-
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (Webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
-
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: https://facebook.github.io/create-react-app/docs/code-splitting
-
-### Analyzing the Bundle Size
-
-This section has moved here: https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size
-
-### Making a Progressive Web App
-
-This section has moved here: https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app
-
-### Advanced Configuration
-
-This section has moved here: https://facebook.github.io/create-react-app/docs/advanced-configuration
-
-### Deployment
-
-This section has moved here: https://facebook.github.io/create-react-app/docs/deployment
-
-### `npm run build` fails to minify
-
-This section has moved here: https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify
+Stories live in `projects` in `src/content.ts`. Put screenshots in `public/images/` and add them to
+`story.images` (`fit: "phone"` for tall phone shots, `"wide"` for desktop/web shots). Add text as
+`story.sections`, each with `paragraphs` and/or a bold-lead `list`.
