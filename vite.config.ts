@@ -9,7 +9,7 @@ export default defineConfig({
 		tailwindcss(),
 		tanstackStart({
 			// The whole site is static: render every route to HTML at build time,
-			// so dist/client can be served by any static host (Firebase, Vercel, …).
+			// so dist/client can be served as a static site (deployed on Vercel).
 			prerender: {
 				enabled: true,
 				crawlLinks: true,

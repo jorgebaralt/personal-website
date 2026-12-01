@@ -27,13 +27,12 @@ To show the Résumé link, add `public/resume.pdf` and set `site.links.resume` t
 
 ## Deploy
 
-`firebase.json` serves `dist/client` (clean URLs, `404.html` for unknown paths):
+Hosted on Vercel as a static site. `vercel.json` runs `pnpm build` and serves `dist/client`
+(clean URLs, long caching for hashed assets, `404.html` for unknown paths). Pushes to the
+default branch deploy to production; every PR gets a preview URL.
 
-```sh
-pnpm build && firebase deploy --only hosting
-```
-
-`pulse.jorgebaralt.com` is a separate Vercel project and is not part of this repo.
+`pulse.jorgebaralt.com` and `servify.jorgebaralt.com` are separate Vercel projects and are not part
+of this repo.
 
 ## Adding to a project story
 
