@@ -37,24 +37,24 @@ const PIECES_PER_CELL = 4;
 // Ink density below this draws nothing.
 const THRESHOLD = 0.15;
 // How far the darkest grid line goes from paper to ink (1 = full black).
-const MAX_DARKNESS = 0.1;
+const MAX_DARKNESS = 0.07;
 // Blue tracers: how many at once, color, width, peak opacity and speed in px/s.
-const TRACERS = 4;
+const TRACERS = 3;
 const TRACER_COLOR = "rgb(39 71 232)";
 const TRACER_WIDTH = 1;
-const TRACER_OPACITY = 0.5;
+const TRACER_OPACITY = 0.3;
 const TRACER_SPEED = 240;
 // Each tail is at most this long in px, fading from the head to its end.
-const TRAIL_LENGTH = 130;
+const TRAIL_LENGTH = 100;
 // Each run is 1 to this many cells, then it turns. A tracer makes a few runs,
 // fades out, and reappears elsewhere after a short wait.
 const MAX_RUN_CELLS = 3;
 const RUNS = [3, 6] as const;
 const FADE_OUT_MS = 450;
-const RESPAWN_MS = [300, 2200] as const;
+const RESPAWN_MS = [800, 3200] as const;
 // The ink the tracer leaves, so the grid shows around it: radius in px and
 // amount per frame (it fades as the fluid does, so this sets how far it shows).
-const TRACER_INK_RADIUS = CELL * 1.4;
+const TRACER_INK_RADIUS = CELL * 1.2;
 const TRACER_INK = 0.12;
 // How fast ink fades, per second. Higher keeps the visible grid close to the line.
 const INK_FADE = 3.5;
