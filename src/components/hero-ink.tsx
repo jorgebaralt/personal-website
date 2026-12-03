@@ -28,6 +28,8 @@ const MAX_DARKNESS = 0.16;
 const TRACER_COLOR = "rgb(39 71 232)";
 const TRACER_WIDTH = 1.5;
 const TRAIL_MS = 650;
+// The tail is at most this long in px, fading from the head to its end.
+const TRAIL_LENGTH = 140;
 const TRACER_SPEED = 700;
 const MAX_CANVAS_PIXELS = 1_400_000;
 const MAX_POINTER_SAMPLES = 12;
@@ -296,13 +298,18 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 			list.length = 0;
 		}
 
-		// The tracer's tail fades with age; each segment takes the age of its newer end.
+		// Walk the tail back from the head: it fades along its length, and the whole
+		// line fades out once the tracer stops moving.
 		ctx.lineWidth = TRACER_WIDTH;
 		ctx.strokeStyle = TRACER_COLOR;
-		for (let i = 1; i < trail.length; i++) {
-			const from = trail[i - 1] as TrailPoint;
+		const newest = trail[trail.length - 1];
+		const idle = newest ? Math.max(0, 1 - (now - newest.t) / TRAIL_MS) : 0;
+		let along = 0;
+		for (let i = trail.length - 1; i > 0 && along < TRAIL_LENGTH; i--) {
 			const to = trail[i] as TrailPoint;
-			const alpha = 1 - (now - to.t) / TRAIL_MS;
+			const from = trail[i - 1] as TrailPoint;
+			along += Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
+			const alpha = idle * (1 - Math.min(1, along / TRAIL_LENGTH));
 			if (alpha <= 0) continue;
 			ctx.globalAlpha = alpha;
 			ctx.beginPath();
@@ -371,7 +378,17 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 			lastInk = now;
 		}
 		head = position;
-		while (trail.length > 1 && now - (trail[1] as TrailPoint).t > TRAIL_MS) trail.shift();
+		// Drop tail points beyond the drawn length.
+		let length = 0;
+		for (let i = trail.length - 1; i > 0; i--) {
+			const a = trail[i] as TrailPoint;
+			const b = trail[i - 1] as TrailPoint;
+			length += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+			if (length > TRAIL_LENGTH) {
+				trail.splice(0, i - 1);
+				break;
+			}
+		}
 	}
 
 	function follow(point: Sample, box: DOMRect, frameTime: number) {
