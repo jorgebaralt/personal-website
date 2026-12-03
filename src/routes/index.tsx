@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
+import { HeroInk } from "#/components/hero-ink";
 import { Mono, Page, SiteFooter, SiteHeader } from "#/components/layout";
 import { StoryDialog } from "#/components/story-dialog";
 import { now, type Project, projects, site, work } from "#/content";
@@ -52,7 +53,8 @@ const h2 = `${display} text-[44px] tracking-[-0.01em]`;
 
 function Intro() {
 	return (
-		<section className="pt-[88px] pb-[72px]">
+		<section className="relative isolate pt-[88px] pb-[72px]">
+			<HeroInk />
 			<img
 				src="/images/jorge.webp"
 				alt="Jorge Baralt"

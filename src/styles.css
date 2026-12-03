@@ -35,6 +35,8 @@
 		font-family: var(--font-sans);
 		-webkit-font-smoothing: antialiased;
 		-moz-osx-font-smoothing: grayscale;
+		/* The hero ink canvas bleeds to the viewport edges. */
+		overflow-x: clip;
 	}
 
 	/* Default link look from the design: ink text, soft underline, accent on hover. */
@@ -177,5 +179,25 @@ html:has(.story-dialog[open]) {
 	.story-dialog,
 	.story-dialog::backdrop {
 		transition: none;
+	}
+}
+
+/* Cursor ink behind the hero text: full-bleed, fading out at the top and bottom edges. */
+.hero-ink {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 50%;
+	z-index: -1;
+	width: 100vw;
+	height: 100%;
+	translate: -50% 0;
+	pointer-events: none;
+	mask-image: linear-gradient(to bottom, transparent, black 12%, black 82%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+	.hero-ink {
+		display: none;
 	}
 }
