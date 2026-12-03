@@ -32,7 +32,7 @@ type Tracer = {
 
 const SHADES = 12;
 // Grid pitch in CSS pixels. Lines are split into pieces so they fade smoothly.
-const CELL = 56;
+const CELL = 48;
 const PIECES_PER_CELL = 4;
 // Ink density below this draws nothing.
 const THRESHOLD = 0.15;
@@ -500,8 +500,8 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 
 		const energy = Math.min(1, distance / Math.max(7, point.now - old.now) / 1.4);
 		const turn = old.dx * dy - old.dy * dx;
-		// About as wide as Journl's brush.
-		const radius = Math.max(36, Math.min(100, width * 0.08)) * (0.7 + energy * 0.5);
+		// The pointer's reveal brush.
+		const radius = Math.max(29, Math.min(80, width * 0.064)) * (0.7 + energy * 0.5);
 		const steps = Math.ceil(distance / Math.max(3, radius * 0.25));
 		for (let s = 1; s <= steps; s++) {
 			const t = s / steps;
