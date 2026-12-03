@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 /*
  * Cursor ink for the hero: moving the pointer stirs a small fluid simulation,
- * and a grid of small squares shades from black to white with the ink's
+ * and a grid of outlined squares shades from black to white with the ink's
  * density. The ink fades a few seconds after the pointer stops.
  *
  * Adapted from Journl's marketing hero ink (MIT, https://github.com/atomly/journl),
@@ -14,12 +14,14 @@ type Brush = Sample & { dx: number; dy: number };
 
 const SHADES = 12;
 // Grid pitch and square size in CSS pixels; the gap between squares is CELL - SQUARE.
-const CELL = 9;
-const SQUARE = 7;
+const CELL = 18;
+const SQUARE = 14;
+// Squares are drawn as hairline outlines, not fills.
+const LINE_WIDTH = 1;
 // Ink density below this draws nothing.
 const THRESHOLD = 0.2;
-// The darkest square is this far from paper to ink, so the grid stays a faint texture.
-const MAX_DARKNESS = 0.2;
+// How far the darkest outline goes from paper to ink (1 = full black).
+const MAX_DARKNESS = 0.85;
 const MAX_CANVAS_PIXELS = 1_400_000;
 const MAX_POINTER_SAMPLES = 12;
 const FADE_DELAY_MS = 2_600;
@@ -82,6 +84,7 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		canvas.width = Math.floor(width * scale);
 		canvas.height = Math.floor(height * scale);
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
+		ctx.lineWidth = LINE_WIDTH;
 
 		step = Math.max(8, width / 120, height / 90);
 		columns = Math.ceil(width / step);
@@ -260,10 +263,17 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		for (let shade = 0; shade < SHADES; shade++) {
 			const list = batches[shade];
 			if (!list?.length) continue;
-			ctx.fillStyle = shades[shade] ?? "";
+			ctx.strokeStyle = shades[shade] ?? "";
 			ctx.beginPath();
-			for (const n of list) ctx.rect(squares[n] ?? 0, squares[n + 1] ?? 0, SQUARE, SQUARE);
-			ctx.fill();
+			// Inset by half the line so the stroke stays inside the square.
+			for (const n of list)
+				ctx.rect(
+					(squares[n] ?? 0) + LINE_WIDTH / 2,
+					(squares[n + 1] ?? 0) + LINE_WIDTH / 2,
+					SQUARE - LINE_WIDTH,
+					SQUARE - LINE_WIDTH,
+				);
+			ctx.stroke();
 			list.length = 0;
 		}
 	}
