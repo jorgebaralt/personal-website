@@ -2,49 +2,35 @@ import { useEffect, useRef } from "react";
 
 /*
  * Cursor ink for the hero: moving the pointer stirs a small fluid simulation,
- * and a field of fine grain dots shows wherever there is ink. The ink fades
- * a few seconds after the pointer stops.
+ * and a grid of small squares shades from black to white with the ink's
+ * density. The ink fades a few seconds after the pointer stops.
  *
  * Adapted from Journl's marketing hero ink (MIT, https://github.com/atomly/journl),
- * with a thinner trail, the site's blue palette and only the Canvas 2D renderer.
+ * with a thinner trail, a square grid instead of colored grain, and only Canvas 2D.
  */
 
-type Grain = [
-	x: number,
-	y: number,
-	cell: number,
-	fx: number,
-	fy: number,
-	noise: number,
-	size: number,
-];
 type Sample = { x: number; y: number; now: number };
 type Brush = Sample & { dx: number; dy: number };
 
-const COLOR_STEPS = 11;
-const OPACITY_STEPS = 8;
+const SHADES = 12;
+// Grid pitch and square size in CSS pixels; the gap between squares is CELL - SQUARE.
+const CELL = 9;
+const SQUARE = 7;
+// Ink density below this draws nothing.
+const THRESHOLD = 0.2;
+// The darkest square is this far from paper to ink, so the grid stays a faint texture.
+const MAX_DARKNESS = 0.2;
 const MAX_CANVAS_PIXELS = 1_400_000;
-const MAX_DRAWN_GRAINS = 2_200;
 const MAX_POINTER_SAMPLES = 12;
 const FADE_DELAY_MS = 2_600;
 
-// Accent blue → violet → teal, so the ink reads as part of the page.
-const palette = ramp([
-	[39, 71, 232],
-	[112, 72, 214],
-	[14, 138, 160],
-]);
-
-function ramp(stops: ReadonlyArray<readonly [number, number, number]>) {
-	return Array.from({ length: COLOR_STEPS }, (_, index) => {
-		const position = (index * (stops.length - 1)) / (COLOR_STEPS - 1);
-		const start = Math.min(stops.length - 2, Math.floor(position));
-		const t = position - start;
-		const from = stops[start] ?? stops[0];
-		const to = stops[start + 1] ?? from;
-		return `rgb(${from.map((c, i) => Math.round(c + ((to[i] ?? c) - c) * t)).join(" ")})`;
-	});
-}
+// Shades from just off the paper color (thin ink) toward the ink color (dense ink).
+const PAPER = [251, 251, 249] as const;
+const INK = [22, 22, 26] as const;
+const shades = Array.from({ length: SHADES }, (_, index) => {
+	const t = ((index + 1) / SHADES) * MAX_DARKNESS;
+	return `rgb(${PAPER.map((c, i) => Math.round(c + ((INK[i] ?? c) - c) * t)).join(" ")})`;
+});
 
 function at(field: Float32Array, i: number) {
 	return field[i] ?? 0;
@@ -53,7 +39,7 @@ function at(field: Float32Array, i: number) {
 function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 	const motion = window.matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)");
 	const coarse = window.matchMedia("(pointer: coarse)");
-	const batches = Array.from({ length: COLOR_STEPS * OPACITY_STEPS }, () => [] as Grain[]);
+	const batches = Array.from({ length: SHADES }, () => [] as number[]);
 	const samples: Sample[] = [];
 
 	let width = 0;
@@ -68,7 +54,8 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 	let travel = 0;
 	let visible = true;
 	let previous: Brush | null = null;
-	let grain: Grain[] = [];
+	// Squares as flat [x, y, field index, fx, fy] records.
+	let squares = new Float32Array(0);
 	let u = new Float32Array(0);
 	let v = u;
 	let sourceU = u;
@@ -81,8 +68,6 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 	let dyeB = u;
 	let oldA = u;
 	let oldB = u;
-	let edge = u;
-	let peak = u;
 
 	const canAnimate = () => visible && !document.hidden && !motion.matches && !coarse.matches;
 
@@ -115,35 +100,19 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		dyeB = field();
 		oldA = field();
 		oldB = field();
-		edge = field();
-		peak = field();
 
-		grain = [];
-		const spacing = Math.max(2.4, Math.sqrt((width * height) / 110_000));
-		for (let y = 0; y < height; y += spacing)
-			for (let x = 0; x < width; x += spacing) {
-				if (Math.random() < 0.2) continue;
-				const px = x + Math.random() * spacing;
-				const py = y + Math.random() * spacing;
-				const gx = Math.min(columns + 0.5, px / step + 1);
-				const gy = Math.min(rows + 0.5, py / step + 1);
+		// Anchor the grid to the content column so squares line up with the text edge.
+		const offset = (((width - Math.min(width, 880)) / 2 + 28) % CELL) - CELL;
+		const records: number[] = [];
+		for (let y = (CELL - SQUARE) / 2; y < height; y += CELL)
+			for (let x = offset + (CELL - SQUARE) / 2; x < width; x += CELL) {
+				const gx = Math.max(0.5, Math.min(columns + 0.5, (x + SQUARE / 2) / step + 1));
+				const gy = Math.max(0.5, Math.min(rows + 0.5, (y + SQUARE / 2) / step + 1));
 				const left = Math.floor(gx);
 				const top = Math.floor(gy);
-				grain.push([
-					px,
-					py,
-					left + top * stride,
-					gx - left,
-					gy - top,
-					Math.random(),
-					0.7 + Math.random() * 0.9,
-				]);
+				records.push(x, y, left + top * stride, gx - left, gy - top);
 			}
-		// Shuffle so a saturated frame drops grain evenly instead of clipping one side.
-		for (let i = grain.length - 1; i > 0; i--) {
-			const j = Math.floor(Math.random() * (i + 1));
-			[grain[i], grain[j]] = [grain[j] as Grain, grain[i] as Grain];
-		}
+		squares = Float32Array.from(records);
 		previous = null;
 	}
 
@@ -276,52 +245,27 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 
 	function draw() {
 		ctx.clearRect(0, 0, width, height);
-		for (let j = 1; j <= rows; j++)
-			for (let k = 1; k <= columns; k++) {
-				const i = k + j * stride;
-				const right = i + 1;
-				const below = i + stride;
-				peak[i] = Math.max(
-					at(dyeA, i) + at(dyeB, i),
-					at(dyeA, right) + at(dyeB, right),
-					at(dyeA, below) + at(dyeB, below),
-					at(dyeA, below + 1) + at(dyeB, below + 1),
-				);
-				edge[i] =
-					Math.abs(at(dyeA, right) - at(dyeA, i - 1)) +
-					Math.abs(at(dyeB, below) - at(dyeB, i - stride));
-			}
-		let drawn = 0;
-		for (const dot of grain) {
-			const [, , index, x, y, noise] = dot;
-			const threshold = 0.1 + noise * 0.7;
-			if (at(peak, index) < threshold) continue;
-			const a = interpolate(dyeA, index, x, y);
-			const b = interpolate(dyeB, index, x, y);
-			const density = a + b;
-			if (density < threshold) continue;
-			const rim = interpolate(edge, index, x, y);
-			const alpha = Math.min(0.85, density * 0.4 + rim * 0.22) * (0.45 + noise * 0.55);
-			const opacity = Math.round(alpha * OPACITY_STEPS) - 1;
-			if (opacity < 0) continue;
-			const color = Math.round((b / density) * (COLOR_STEPS - 1));
-			batches[color * OPACITY_STEPS + opacity]?.push(dot);
-			if (++drawn === MAX_DRAWN_GRAINS) break;
+		for (let n = 0; n < squares.length; n += 5) {
+			const index = squares[n + 2] ?? 0;
+			const fx = squares[n + 3] ?? 0;
+			const fy = squares[n + 4] ?? 0;
+			const density = interpolate(dyeA, index, fx, fy) + interpolate(dyeB, index, fx, fy);
+			// Only the core of the wake shows, so the trail stays thin.
+			if (density < THRESHOLD) continue;
+			const t = Math.min(1, (density - THRESHOLD) / (1.4 - THRESHOLD));
+			const shade = Math.min(SHADES - 1, Math.floor(t * SHADES));
+			batches[shade]?.push(n);
 		}
-		// One fill per color and opacity instead of one per grain.
-		for (let color = 0; color < COLOR_STEPS; color++) {
-			ctx.fillStyle = palette[color] ?? "";
-			for (let opacity = 0; opacity < OPACITY_STEPS; opacity++) {
-				const dots = batches[color * OPACITY_STEPS + opacity];
-				if (!dots?.length) continue;
-				ctx.globalAlpha = (opacity + 1) / OPACITY_STEPS;
-				ctx.beginPath();
-				for (const [x, y, , , , , size] of dots) ctx.rect(x, y, size, size);
-				ctx.fill();
-				dots.length = 0;
-			}
+		// One fill per shade instead of one per square.
+		for (let shade = 0; shade < SHADES; shade++) {
+			const list = batches[shade];
+			if (!list?.length) continue;
+			ctx.fillStyle = shades[shade] ?? "";
+			ctx.beginPath();
+			for (const n of list) ctx.rect(squares[n] ?? 0, squares[n + 1] ?? 0, SQUARE, SQUARE);
+			ctx.fill();
+			list.length = 0;
 		}
-		ctx.globalAlpha = 1;
 	}
 
 	function follow(point: Sample, box: DOMRect, frameTime: number) {
@@ -343,8 +287,8 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 
 		const energy = Math.min(1, distance / Math.max(7, point.now - old.now) / 1.4);
 		const turn = old.dx * dy - old.dy * dx;
-		// A thin brush: roughly a third of Journl's.
-		const radius = Math.max(12, Math.min(34, width * 0.035)) * (0.7 + energy * 0.5);
+		// A bit narrower than Journl's brush.
+		const radius = Math.max(22, Math.min(60, width * 0.05)) * (0.7 + energy * 0.5);
 		const steps = Math.ceil(distance / Math.max(3, radius * 0.25));
 		for (let s = 1; s <= steps; s++) {
 			const t = s / steps;
@@ -358,7 +302,7 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 				0.5 + 0.49 * Math.sin(travel * 0.011),
 				0.42 + energy * 0.3,
 			);
-			const strength = (3 + energy * 10) / Math.sqrt(steps);
+			const strength = (2.5 + energy * 7) / Math.sqrt(steps);
 			push(px / step + 1, py / step + 1, dx * strength, dy * strength, radius / step, turn * 2);
 			if (Math.abs(turn) > 0.28 || energy > 0.56) {
 				const side =
