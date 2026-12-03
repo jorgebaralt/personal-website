@@ -1,27 +1,34 @@
 import { useEffect, useRef } from "react";
 
 /*
- * Cursor ink for the hero: moving the pointer stirs a small fluid simulation,
- * and a grid of outlined squares shades from black to white with the ink's
- * density. The ink fades a few seconds after the pointer stops.
+ * Cursor grid for the hero. Moving the pointer stirs a small fluid simulation,
+ * and a faint line grid shows wherever there is "ink", fading as it thins.
+ * A blue line runs along the grid lines after the cursor, turning at the
+ * intersections, with a tail that fades out. Everything fades a few seconds
+ * after the pointer stops.
  *
- * Adapted from Journl's marketing hero ink (MIT, https://github.com/atomly/journl),
- * with a thinner trail, a square grid instead of colored grain, and only Canvas 2D.
+ * The fluid is adapted from Journl's marketing hero ink (MIT,
+ * https://github.com/atomly/journl); the grid and the blue tracer are new.
  */
 
 type Sample = { x: number; y: number; now: number };
 type Brush = Sample & { dx: number; dy: number };
+type Point = { x: number; y: number };
+type TrailPoint = Point & { t: number };
 
 const SHADES = 12;
-// Grid pitch and square size in CSS pixels; the gap between squares is CELL - SQUARE.
-const CELL = 18;
-const SQUARE = 14;
-// Squares are drawn as hairline outlines, not fills.
-const LINE_WIDTH = 1;
+// Grid pitch in CSS pixels. Lines are split into pieces so they fade smoothly.
+const CELL = 56;
+const PIECES_PER_CELL = 4;
 // Ink density below this draws nothing.
-const THRESHOLD = 0.2;
-// How far the darkest outline goes from paper to ink (1 = full black).
-const MAX_DARKNESS = 0.85;
+const THRESHOLD = 0.15;
+// How far the darkest grid line goes from paper to ink (1 = full black).
+const MAX_DARKNESS = 0.16;
+// The blue tracer: color, width, how long its tail lasts, and its speed in px/s.
+const TRACER_COLOR = "rgb(39 71 232)";
+const TRACER_WIDTH = 1.5;
+const TRAIL_MS = 650;
+const TRACER_SPEED = 700;
 const MAX_CANVAS_PIXELS = 1_400_000;
 const MAX_POINTER_SAMPLES = 12;
 const FADE_DELAY_MS = 2_600;
@@ -56,8 +63,15 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 	let travel = 0;
 	let visible = true;
 	let previous: Brush | null = null;
-	// Squares as flat [x, y, field index, fx, fy] records.
-	let squares = new Float32Array(0);
+	// Grid line pieces as flat [x1, y1, x2, y2, field index, fx, fy] records.
+	let pieces = new Float32Array(0);
+	// Grid origin, so lines sit on the content column's left edge.
+	let originX = 0;
+	// Blue tracer: where it is, the corners it still has to reach, and its fading tail.
+	let head: Point | null = null;
+	let route: Point[] = [];
+	let trail: TrailPoint[] = [];
+	let target: Point | null = null;
 	let u = new Float32Array(0);
 	let v = u;
 	let sourceU = u;
@@ -84,7 +98,7 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		canvas.width = Math.floor(width * scale);
 		canvas.height = Math.floor(height * scale);
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
-		ctx.lineWidth = LINE_WIDTH;
+		ctx.lineCap = "square";
 
 		step = Math.max(8, width / 120, height / 90);
 		columns = Math.ceil(width / step);
@@ -104,18 +118,27 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		oldA = field();
 		oldB = field();
 
-		// Anchor the grid to the content column so squares line up with the text edge.
-		const offset = (((width - Math.min(width, 880)) / 2 + 28) % CELL) - CELL;
+		// Anchor the grid to the content column so a vertical line runs along the text edge.
+		originX = ((width - Math.min(width, 880)) / 2 + 28) % CELL;
 		const records: number[] = [];
-		for (let y = (CELL - SQUARE) / 2; y < height; y += CELL)
-			for (let x = offset + (CELL - SQUARE) / 2; x < width; x += CELL) {
-				const gx = Math.max(0.5, Math.min(columns + 0.5, (x + SQUARE / 2) / step + 1));
-				const gy = Math.max(0.5, Math.min(rows + 0.5, (y + SQUARE / 2) / step + 1));
-				const left = Math.floor(gx);
-				const top = Math.floor(gy);
-				records.push(x, y, left + top * stride, gx - left, gy - top);
-			}
-		squares = Float32Array.from(records);
+		const piece = CELL / PIECES_PER_CELL;
+		const addPiece = (x1: number, y1: number, x2: number, y2: number) => {
+			const gx = Math.max(0.5, Math.min(columns + 0.5, (x1 + x2) / 2 / step + 1));
+			const gy = Math.max(0.5, Math.min(rows + 0.5, (y1 + y2) / 2 / step + 1));
+			const left = Math.floor(gx);
+			const top = Math.floor(gy);
+			records.push(x1, y1, x2, y2, left + top * stride, gx - left, gy - top);
+		};
+		// Lines sit on half pixels so a 1px stroke stays crisp.
+		for (let x = originX; x <= width; x += CELL)
+			for (let y = 0; y < height; y += piece) addPiece(x + 0.5, y, x + 0.5, y + piece);
+		for (let y = 0; y <= height; y += CELL)
+			for (let x = originX - CELL; x < width; x += piece) addPiece(x, y + 0.5, x + piece, y + 0.5);
+		pieces = Float32Array.from(records);
+		head = null;
+		route = [];
+		trail = [];
+		target = null;
 		previous = null;
 	}
 
@@ -246,36 +269,109 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 			}
 	}
 
-	function draw() {
+	function draw(now: number) {
 		ctx.clearRect(0, 0, width, height);
-		for (let n = 0; n < squares.length; n += 5) {
-			const index = squares[n + 2] ?? 0;
-			const fx = squares[n + 3] ?? 0;
-			const fy = squares[n + 4] ?? 0;
+		for (let n = 0; n < pieces.length; n += 7) {
+			const index = pieces[n + 4] ?? 0;
+			const fx = pieces[n + 5] ?? 0;
+			const fy = pieces[n + 6] ?? 0;
 			const density = interpolate(dyeA, index, fx, fy) + interpolate(dyeB, index, fx, fy);
-			// Only the core of the wake shows, so the trail stays thin.
 			if (density < THRESHOLD) continue;
-			const t = Math.min(1, (density - THRESHOLD) / (1.4 - THRESHOLD));
+			const t = Math.min(1, (density - THRESHOLD) / (1.2 - THRESHOLD));
 			const shade = Math.min(SHADES - 1, Math.floor(t * SHADES));
 			batches[shade]?.push(n);
 		}
-		// One fill per shade instead of one per square.
+		// One stroke per shade instead of one per line piece.
+		ctx.lineWidth = 1;
 		for (let shade = 0; shade < SHADES; shade++) {
 			const list = batches[shade];
 			if (!list?.length) continue;
 			ctx.strokeStyle = shades[shade] ?? "";
 			ctx.beginPath();
-			// Inset by half the line so the stroke stays inside the square.
-			for (const n of list)
-				ctx.rect(
-					(squares[n] ?? 0) + LINE_WIDTH / 2,
-					(squares[n + 1] ?? 0) + LINE_WIDTH / 2,
-					SQUARE - LINE_WIDTH,
-					SQUARE - LINE_WIDTH,
-				);
+			for (const n of list) {
+				ctx.moveTo(pieces[n] ?? 0, pieces[n + 1] ?? 0);
+				ctx.lineTo(pieces[n + 2] ?? 0, pieces[n + 3] ?? 0);
+			}
 			ctx.stroke();
 			list.length = 0;
 		}
+
+		// The tracer's tail fades with age; each segment takes the age of its newer end.
+		ctx.lineWidth = TRACER_WIDTH;
+		ctx.strokeStyle = TRACER_COLOR;
+		for (let i = 1; i < trail.length; i++) {
+			const from = trail[i - 1] as TrailPoint;
+			const to = trail[i] as TrailPoint;
+			const alpha = 1 - (now - to.t) / TRAIL_MS;
+			if (alpha <= 0) continue;
+			ctx.globalAlpha = alpha;
+			ctx.beginPath();
+			ctx.moveTo(from.x, from.y);
+			ctx.lineTo(to.x, to.y);
+			ctx.stroke();
+		}
+		ctx.globalAlpha = 1;
+	}
+
+	/** The grid intersection nearest a point, on half pixels like the lines. */
+	function nearestVertex(x: number, y: number): Point {
+		return {
+			x: originX + Math.round((x - originX) / CELL) * CELL + 0.5,
+			y: Math.round(y / CELL) * CELL + 0.5,
+		};
+	}
+
+	/** Point the tracer at the intersection nearest the cursor, routed along the grid. */
+	function aim(x: number, y: number, dx: number, dy: number) {
+		const next = nearestVertex(x, y);
+		if (!head) {
+			head = next;
+			target = next;
+			return;
+		}
+		if (target && next.x === target.x && next.y === target.y) return;
+		const from = route[route.length - 1] ?? head;
+		// One turn per move: along the cursor's main direction first, then across.
+		const corner =
+			Math.abs(dx) >= Math.abs(dy) ? { x: next.x, y: from.y } : { x: from.x, y: next.y };
+		if (corner.x !== from.x || corner.y !== from.y) route.push(corner);
+		if (corner.x !== next.x || corner.y !== next.y) route.push(next);
+		target = next;
+	}
+
+	/** Move the tracer along its route and record its tail. */
+	function runTracer(dt: number, now: number) {
+		if (!head) return;
+		if (!trail.length) trail.push({ ...head, t: now });
+		// Speed up when far behind so it never lags the cursor by much.
+		let remaining = 0;
+		let previousPoint = head;
+		for (const point of route) {
+			remaining += Math.abs(point.x - previousPoint.x) + Math.abs(point.y - previousPoint.y);
+			previousPoint = point;
+		}
+		let budget = (TRACER_SPEED + remaining * 4) * dt;
+		let position: Point = head;
+		while (budget > 0 && route.length) {
+			const next = route[0] as Point;
+			const distance: number = Math.abs(next.x - position.x) + Math.abs(next.y - position.y);
+			if (distance <= budget) {
+				position = next;
+				route.shift();
+				budget -= distance;
+			} else {
+				const t = budget / distance;
+				position = {
+					x: position.x + (next.x - position.x) * t,
+					y: position.y + (next.y - position.y) * t,
+				};
+				budget = 0;
+			}
+			trail.push({ ...position, t: now });
+			lastInk = now;
+		}
+		head = position;
+		while (trail.length > 1 && now - (trail[1] as TrailPoint).t > TRAIL_MS) trail.shift();
 	}
 
 	function follow(point: Sample, box: DOMRect, frameTime: number) {
@@ -283,6 +379,7 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		const y = point.y - box.top;
 		if (!previous) {
 			previous = { dx: 0, dy: 0, now: point.now, x, y };
+			aim(x, y, 0, 0);
 			return;
 		}
 		const old = previous;
@@ -293,6 +390,7 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		const dx = deltaX / distance;
 		const dy = deltaY / distance;
 		previous = { dx, dy, now: point.now, x, y };
+		aim(x, y, deltaX, deltaY);
 		if (distance > Math.max(160, width * 0.4)) return;
 
 		const energy = Math.min(1, distance / Math.max(7, point.now - old.now) / 1.4);
@@ -347,7 +445,8 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.033;
 		last = now;
 		advance(dt);
-		draw();
+		runTracer(dt, now);
+		draw(now);
 		frame = requestAnimationFrame(tick);
 	}
 
@@ -358,6 +457,10 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		samples.length = 0;
 		lastInk = Number.NEGATIVE_INFINITY;
 		if (resetPointer) previous = null;
+		head = null;
+		route = [];
+		trail = [];
+		target = null;
 		u.fill(0);
 		v.fill(0);
 		dyeA.fill(0);
