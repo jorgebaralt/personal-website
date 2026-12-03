@@ -287,8 +287,8 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 
 		const energy = Math.min(1, distance / Math.max(7, point.now - old.now) / 1.4);
 		const turn = old.dx * dy - old.dy * dx;
-		// A bit narrower than Journl's brush.
-		const radius = Math.max(22, Math.min(60, width * 0.05)) * (0.7 + energy * 0.5);
+		// About as wide as Journl's brush.
+		const radius = Math.max(36, Math.min(100, width * 0.08)) * (0.7 + energy * 0.5);
 		const steps = Math.ceil(distance / Math.max(3, radius * 0.25));
 		for (let s = 1; s <= steps; s++) {
 			const t = s / steps;
