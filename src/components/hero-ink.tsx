@@ -1,10 +1,12 @@
 import { useEffect, useRef } from "react";
 
 /*
- * Grid for the hero. Moving the pointer stirs a small fluid simulation, and a
- * faint line grid shows wherever there is "ink", fading a few seconds after the
- * pointer stops. Independently, a couple of thin blue lines wander the grid at
- * random, turning at intersections, each with a short tail that fades out.
+ * Grid for the hero. A faint line grid shows wherever there is "ink", a small
+ * fluid simulation that fades over a few seconds. A few thin blue lines wander the
+ * grid on their own: each appears, runs 1–3 cells at a time along the cell
+ * borders with a quarter turn between runs, then fades out and reappears
+ * somewhere else. They leave ink as they go, so the grid shows around them and
+ * fades behind them. Moving the pointer adds ink too.
  *
  * The fluid is adapted from Journl's marketing hero ink (MIT,
  * https://github.com/atomly/journl); the grid and the blue tracer are new.
@@ -19,9 +21,12 @@ type Tracer = {
 	// Unit direction of the current run.
 	dx: number;
 	dy: number;
-	// The corner it is heading to, and when it may move again after a pause.
+	// The corner it is heading to, and how many runs it makes before fading out.
 	next: Point | null;
-	restUntil: number;
+	runsLeft: number;
+	// Lifecycle: wait to appear, move, then fade out (opacity 1 → 0) and wait again.
+	appearAt: number;
+	fadeStart: number | null;
 	trail: TrailPoint[];
 };
 
@@ -33,17 +38,26 @@ const PIECES_PER_CELL = 4;
 const THRESHOLD = 0.15;
 // How far the darkest grid line goes from paper to ink (1 = full black).
 const MAX_DARKNESS = 0.1;
-// Blue tracers: how many, color, width, peak opacity and speed in px/s.
-const TRACERS = 2;
+// Blue tracers: how many at once, color, width, peak opacity and speed in px/s.
+const TRACERS = 4;
 const TRACER_COLOR = "rgb(39 71 232)";
 const TRACER_WIDTH = 1;
-const TRACER_OPACITY = 0.45;
-const TRACER_SPEED = 70;
+const TRACER_OPACITY = 0.5;
+const TRACER_SPEED = 240;
 // Each tail is at most this long in px, fading from the head to its end.
-const TRAIL_LENGTH = 120;
-// Each run is 1 to this many cells before turning, with a short pause sometimes.
-const MAX_RUN_CELLS = 4;
-const PAUSE_MS = [400, 1600] as const;
+const TRAIL_LENGTH = 130;
+// Each run is 1 to this many cells, then it turns. A tracer makes a few runs,
+// fades out, and reappears elsewhere after a short wait.
+const MAX_RUN_CELLS = 3;
+const RUNS = [3, 6] as const;
+const FADE_OUT_MS = 450;
+const RESPAWN_MS = [300, 2200] as const;
+// The ink the tracer leaves, so the grid shows around it: radius in px and
+// amount per frame (it fades as the fluid does, so this sets how far it shows).
+const TRACER_INK_RADIUS = CELL * 1.4;
+const TRACER_INK = 0.12;
+// How fast ink fades, per second. Higher keeps the visible grid close to the line.
+const INK_FADE = 3.5;
 const MAX_CANVAS_PIXELS = 1_400_000;
 const MAX_POINTER_SAMPLES = 12;
 const FADE_DELAY_MS = 2_600;
@@ -266,7 +280,7 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 
 		oldA.set(dyeA);
 		oldB.set(dyeB);
-		const fade = Math.exp(-dt * 1.9);
+		const fade = Math.exp(-dt * INK_FADE);
 		for (let j = 1; j <= rows; j++)
 			for (let k = 1; k <= columns; k++) {
 				const i = k + j * stride;
@@ -307,13 +321,19 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		// Walk each tail back from its head so it fades along its length.
 		ctx.lineWidth = TRACER_WIDTH;
 		ctx.strokeStyle = TRACER_COLOR;
-		for (const { trail } of tracers) {
+		const now = performance.now();
+		for (const { trail, fadeStart, appearAt } of tracers) {
+			if (now < appearAt) continue;
+			const opacity =
+				TRACER_OPACITY *
+				(fadeStart === null ? 1 : Math.max(0, 1 - (now - fadeStart) / FADE_OUT_MS));
+			if (opacity <= 0) continue;
 			let along = 0;
 			for (let i = trail.length - 1; i > 0 && along < TRAIL_LENGTH; i--) {
 				const to = trail[i] as TrailPoint;
 				const from = trail[i - 1] as TrailPoint;
 				along += Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
-				const alpha = TRACER_OPACITY * (1 - Math.min(1, along / TRAIL_LENGTH));
+				const alpha = opacity * (1 - Math.min(1, along / TRAIL_LENGTH));
 				if (alpha <= 0) continue;
 				ctx.globalAlpha = alpha;
 				ctx.beginPath();
@@ -325,46 +345,74 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 		ctx.globalAlpha = 1;
 	}
 
-	// Tracers stay on the hero's middle band, around the content column, where they can be seen.
+	// Tracers stay inside the hero, a cell in from the sides and two from the top and bottom.
 	function bounds() {
-		const column = Math.min(width, 880);
-		const left = (width - column) / 2 - CELL;
 		return {
-			minX: originX + Math.ceil((left - originX) / CELL) * CELL + 0.5,
-			maxX: originX + Math.floor((left + column + 2 * CELL - originX) / CELL) * CELL + 0.5,
+			minX: originX + CELL + 0.5,
+			maxX: originX + Math.floor((width - originX - CELL) / CELL) * CELL + 0.5,
 			minY: CELL * 2 + 0.5,
 			maxY: Math.floor((height - CELL * 2) / CELL) * CELL + 0.5,
 		};
 	}
 
-	function spawn(now: number): Tracer {
+	const between = ([min, max]: readonly [number, number]) => min + Math.random() * (max - min);
+
+	/** Place a tracer at a random intersection, away from the others so they spread out. */
+	function place(tracer: Tracer, now: number) {
 		const { minX, maxX, minY, maxY } = bounds();
-		const cols = Math.max(1, Math.round((maxX - minX) / CELL));
-		const rowCount = Math.max(1, Math.round((maxY - minY) / CELL));
-		const head = {
-			x: minX + Math.floor(Math.random() * (cols + 1)) * CELL,
-			y: minY + Math.floor(Math.random() * (rowCount + 1)) * CELL,
-		};
-		// Stagger starts so the tracers never move in step.
-		return {
-			head,
+		const cols = Math.max(0, Math.round((maxX - minX) / CELL));
+		const rowCount = Math.max(0, Math.round((maxY - minY) / CELL));
+		let head = { x: minX, y: minY };
+		for (let attempt = 0; attempt < 12; attempt++) {
+			head = {
+				x: minX + Math.floor(Math.random() * (cols + 1)) * CELL,
+				y: minY + Math.floor(Math.random() * (rowCount + 1)) * CELL,
+			};
+			const crowded = tracers.some(
+				(other) =>
+					other !== tracer &&
+					Math.abs(other.head.x - head.x) + Math.abs(other.head.y - head.y) < CELL * 5,
+			);
+			if (!crowded) break;
+		}
+		tracer.head = head;
+		tracer.dx = 0;
+		tracer.dy = 0;
+		tracer.next = null;
+		tracer.runsLeft = Math.round(between(RUNS));
+		tracer.fadeStart = null;
+		tracer.trail = [{ ...head, t: now }];
+	}
+
+	function spawn(now: number): Tracer {
+		const tracer: Tracer = {
+			head: { x: 0, y: 0 },
 			dx: 0,
 			dy: 0,
 			next: null,
-			restUntil: now + Math.random() * 1500,
-			trail: [{ ...head, t: now }],
+			runsLeft: 0,
+			// Stagger the first appearances.
+			appearAt: now + Math.random() * 1800,
+			fadeStart: null,
+			trail: [],
 		};
+		place(tracer, now);
+		return tracer;
 	}
 
-	/** Pick a new run: turn left, right or keep going (never straight back), within bounds. */
+	/** Pick a new run of 1–3 cells, turning a quarter turn from the last one, within bounds. */
 	function chooseRun(tracer: Tracer) {
 		const { minX, maxX, minY, maxY } = bounds();
-		const options = [
+		const horizontal = [
 			[1, 0],
 			[-1, 0],
+		];
+		const vertical = [
 			[0, 1],
 			[0, -1],
-		].filter(([dx, dy]) => !(dx === -tracer.dx && dy === -tracer.dy && (dx || dy)));
+		];
+		const options =
+			tracer.dx !== 0 ? vertical : tracer.dy !== 0 ? horizontal : [...horizontal, ...vertical];
 		for (let attempt = 0; attempt < 8; attempt++) {
 			const [dx = 0, dy = 0] = options[Math.floor(Math.random() * options.length)] ?? [];
 			const cells = 1 + Math.floor(Math.random() * MAX_RUN_CELLS);
@@ -375,34 +423,46 @@ function mountInk(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
 			tracer.next = next;
 			return;
 		}
-		// Boxed in: head back toward the middle.
-		tracer.dx = -tracer.dx;
-		tracer.dy = -tracer.dy;
-		tracer.next = { x: tracer.head.x + tracer.dx * CELL, y: tracer.head.y + tracer.dy * CELL };
+		// Boxed in: end this tracer early.
+		tracer.runsLeft = 0;
 	}
 
-	/** Advance each tracer along its run, pausing now and then at an intersection. */
+	/** Move each tracer through its runs, then fade it out and bring it back somewhere else. */
 	function runTracers(dt: number, now: number) {
 		while (tracers.length < TRACERS) tracers.push(spawn(now));
 		for (const tracer of tracers) {
-			if (!tracer.next) {
-				if (now < tracer.restUntil) continue;
-				chooseRun(tracer);
+			if (now < tracer.appearAt) continue;
+			if (tracer.fadeStart !== null) {
+				if (now - tracer.fadeStart >= FADE_OUT_MS) {
+					tracer.appearAt = now + between(RESPAWN_MS);
+					place(tracer, tracer.appearAt);
+				}
+				continue;
 			}
-			const next = tracer.next as Point;
+			if (!tracer.next) {
+				if (tracer.runsLeft <= 0) {
+					tracer.fadeStart = now;
+					continue;
+				}
+				chooseRun(tracer);
+				if (!tracer.next) continue;
+			}
+			const next = tracer.next;
 			const distance = Math.abs(next.x - tracer.head.x) + Math.abs(next.y - tracer.head.y);
 			const move = TRACER_SPEED * dt;
 			if (distance <= move) {
 				tracer.head = next;
 				tracer.next = null;
-				if (Math.random() < 0.35)
-					tracer.restUntil = now + PAUSE_MS[0] + Math.random() * (PAUSE_MS[1] - PAUSE_MS[0]);
+				tracer.runsLeft--;
 			} else {
 				tracer.head = {
 					x: tracer.head.x + tracer.dx * move,
 					y: tracer.head.y + tracer.dy * move,
 				};
 			}
+			// Leave ink so the grid shows around the line and fades behind it.
+			tint(tracer.head.x, tracer.head.y, TRACER_INK_RADIUS, 0.5, TRACER_INK);
+			lastInk = now;
 			const { trail } = tracer;
 			const last = trail[trail.length - 1];
 			if (!last || last.x !== tracer.head.x || last.y !== tracer.head.y)
