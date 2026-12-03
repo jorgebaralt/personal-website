@@ -196,7 +196,7 @@ html:has(.story-dialog[open]) {
 	mask-image: linear-gradient(to bottom, transparent, black 12%, black 82%, transparent);
 }
 
-@media (prefers-reduced-motion: reduce), (pointer: coarse), (forced-colors: active) {
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
 	.hero-ink {
 		display: none;
 	}
