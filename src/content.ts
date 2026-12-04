@@ -17,7 +17,7 @@ export const site = {
 
 export const now: Array<{ text: string; link?: { label: string; href: string }; after?: string }> =
 	[
-		{ text: "Leading frontend for payments at Sleeper" },
+		{ text: "Leading frontend for real-money products at Sleeper: League Dues and Matchup Challenges" },
 		{
 			text: "Co-founding ",
 			link: { label: "Supaquote", href: "https://www.supaquote.com/" },
@@ -267,7 +267,7 @@ export const work = [
 		years: "2025 – now",
 		role: "Senior Software Engineer, Sleeper",
 		summary:
-			"Leading frontend on payments: wallet, deposits, payouts and a v1-to-v2 migration. Also helped build an AI Slack bot that triages bug reports, proposes fixes and opens pull requests for human review.",
+			"Leading frontend for real-money products: League Dues (SleeperSafe) and Matchup Challenges, from the wallet, deposits and payouts to head-to-head buy-ins, plus a v1-to-v2 dues migration. Now building Fantasy MLB. Also helped build an AI Slack bot that triages bug reports, proposes fixes and opens pull requests for human review.",
 	},
 	{
 		years: "2019 – 2025",
